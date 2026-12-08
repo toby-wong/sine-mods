@@ -134,9 +134,12 @@ run with Tree Tabs enabled.
 
 The separate [Multi Tab Move](../multi-tab-move/) mod adds Shift-click selection
 and dragging of multiple branches and native split sessions. Update both mods
-for split branches: Tree Tabs **0.3.0** and Multi Tab Move **0.2.0**.
+for cross-window branches: Tree Tabs **0.3.1** and Multi Tab Move **0.3.0**.
 The synchronous `moveBranches(tabs, callback)` integration retains internal tree
 relationships while folders, branches and splits move. Splits remain native.
+Cross-window adoption uses a separate synchronous transaction that transfers
+tree identities to the new native tab/group elements while retaining loaded
+documents and split layouts.
 
 `tests/branch_moves.py` checks branch order, nested and collapsed branches,
 multi-tab moves, Space menu moves, late workspace attribute changes, page and

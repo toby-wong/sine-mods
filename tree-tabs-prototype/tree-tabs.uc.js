@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name           Tree Tabs Prototype
-// @version        0.3.0
+// @version        0.3.1
 // @description    Parent and child tabs in Zen's existing sidebar.
 // @include        chrome://browser/content/browser.xhtml
 // ==/UserScript==
@@ -22,6 +22,7 @@
   const shortcutContexts = new WeakMap();
   let destroyed = false;
   let moving = 0;
+  let transferring = 0;
   let timer = 0;
   let menu;
   let splitPersistenceInstalled = false;
@@ -459,7 +460,7 @@
   // intermediate native TabMove events detaching individual descendants.
   function moveBranches(tabs, callback) {
     if (typeof callback !== "function") throw new TypeError("A synchronous move is required.");
-    if (!enabled()) return callback();
+    if (!enabled() || transferring) return callback();
     syncItems();
     followMovedBranches();
     const members = new Set(tabs.map(tab => nodes.get(itemOf(tab))).filter(node => node && eligible(node.tab)));
@@ -488,7 +489,54 @@
     }
   }
 
+  function captureTransfer(tabs) {
+    if (!enabled()) return [];
+    reconcile();
+    return [...new Set(tabs.map(itemOf))].map(item => nodes.get(item))
+      .filter(node => node && eligible(node.tab)).map(node => ({
+        item: node.tab, id: node.id, parentId: node.parentId, collapsed: node.collapsed,
+      }));
+  }
+
+  function withTransfer(callback) {
+    transferring++;
+    moving++;
+    try { return callback(); }
+    finally {
+      moving--;
+      transferring--;
+      if (!transferring && !destroyed) reconcile();
+    }
+  }
+
+  function restoreTransfer(records, replacements, detachRoots = true) {
+    if (!enabled()) return;
+    const imported = records.filter(record => eligible(replacements.get(record.item)));
+    const items = new Set(imported.map(record => replacements.get(record.item)));
+    const ids = new Map();
+    for (const record of imported) {
+      const collision = [...nodes.values()].some(node =>
+        node.tab.isConnected && !node.tab.closing &&
+        !items.has(node.tab) && node.id === record.id);
+      ids.set(record.id, collision ? Services.uuid.generateUUID().toString() : record.id);
+    }
+    for (const record of imported) {
+      const item = replacements.get(record.item);
+      const node = ensure(item);
+      Object.assign(node, {
+        id: ids.get(record.id),
+        parentId: ids.get(record.parentId) || (detachRoots ? "" : record.parentId),
+        collapsed: record.collapsed, members: memberTabs(item),
+      });
+      pendingMoves.delete(node);
+      for (const pane of memberTabs(item)) pendingParents.delete(pane);
+      rememberScope(node);
+      save(node);
+    }
+  }
+
   function reconcile() {
+    if (transferring) return;
     const started = performance.now();
     const changed = syncItems();
     followMovedBranches();
@@ -1027,19 +1075,20 @@
     restoreSplitContainers(true);
     const style = document.createElementNS("http://www.w3.org/1999/xhtml", "link");
     style.rel = "stylesheet";
-    style.href = "chrome://sine/content/tree-tabs-prototype/tree-tabs.css?v=0.3.0";
+    style.href = "chrome://sine/content/tree-tabs-prototype/tree-tabs.css?v=0.3.1";
     document.documentElement.append(style);
     cleanups.push(() => style.remove());
 
     listen(window, "TabOpen", event => {
       const tab = event.target;
-      if (enabled() && !event.detail?.fromExternal &&
+      if (enabled() && !transferring && !event.detail?.adoptedTab && !event.detail?.fromExternal &&
           Services.prefs.getBoolPref(PREFIX + "auto-nest", true) && tab.openerTab) {
         pendingParents.set(tab, tab.openerTab);
       }
       schedule(80);
     });
     listen(window, "TabClose", event => {
+      if (transferring) { schedule(); return; }
       const item = itemOf(event.target);
       const node = nodes.get(item);
       if (!isSplit(item)) {
@@ -1067,6 +1116,7 @@
       listen(window, type, () => schedule());
     }
     listen(window, "SSTabRestored", event => {
+      if (transferring) { schedule(); return; }
       const node = ensure(event.target, true);
       rememberScope(node);
       pendingMoves.delete(node);
@@ -1111,12 +1161,14 @@
   }
 
   const api = window.TreeTabs = {
-    version: "0.3.0", status: "starting", reconciliations: 0, lastReconcileMs: 0,
+    version: "0.3.1", status: "starting", reconciliations: 0, lastReconcileMs: 0,
     supportsFolderTrees: true,
     supportsGroupTrees: true,
     supportsSplitTrees: true,
+    supportsWindowTransfers: true,
     nest, outdent, toggleCollapse, expandAll, destroy,
     canHandleShortcut, handleShortcut, moveBranches,
+    captureTransfer, withTransfer, restoreTransfer,
     itemOf,
     parentOf: tab => nodes.get(itemOf(tab))?.parent?.tab || null,
     depthOf: tab => depth(nodes.get(itemOf(tab))),

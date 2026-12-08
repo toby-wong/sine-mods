@@ -9,8 +9,8 @@ through [Sine](https://github.com/CosmoCreeper/Sine).
 | --- | --- | --- |
 | [Little Zen](little-zen/) | 0.1.0 | Opens a compact temporary browsing window. **Open in Space** moves the live page into a normal window, preserving its state and container. |
 | [Auto Glance](auto-glance/) | 0.2.4 | Opens website-created tabs as Glance previews, keeps Command/Ctrl-click as a normal background tab, and adds configurable Space-coloured backdrop opacity. |
-| [Tree Tabs Prototype](tree-tabs-prototype/) | 0.3.0 | Collapsible trees of tabs and whole split sessions, including inside folders and tab groups. Alt+Shift+Right/Left nest and outdent; branches follow folder, pin and Space moves. |
-| [Multi Tab Move](multi-tab-move/) | 0.2.0 | Shift-click rows to move branches, folders and split sessions with their tree children, create a Space, or close the selection. |
+| [Tree Tabs Prototype](tree-tabs-prototype/) | 0.3.1 | Collapsible trees of tabs and whole split sessions inside folders and groups. Alt+Shift+Right/Left nest/outdent; branches follow moves across Spaces and windows. |
+| [Multi Tab Move](multi-tab-move/) | 0.3.0 | Shift-click rows to move branches, folders and split sessions between windows or Spaces, create a Space, or close the selection. |
 | [Alt-click Split View — local fork](alt-click-split-view/) | 1.4.7-local | Preserves live pages when splitting, adds third/fourth panes, and supports whole-group middle-click closure with stable pane focus. Stacks new split pairs in tall windows. Based on Kostiantyn Kugot's mod. |
 | [Keyword Tab Search](keyword-tab-search/) | 0.1.2 | Activates an existing search keyword with Tab, including `keyword` for a saved `@keyword` alias, and keeps searches in a pending split pane. |
 | [Find Bar Pane Fix](findbar-pane-fix/) | 0.1.4 | Keeps Cmd/Ctrl+F inside its pane, with configurable styling and optional scaling with page zoom. |
@@ -61,7 +61,9 @@ browser behavior has **not** been tested.
   The selection menu also creates a named Space or closes all selected tabs,
   keeping native unsaved-page prompts. Drop on the middle of a folder/group header
   to move inside it; header edges place the selection before/after it.
-  When Tree Tabs is installed, update it to **0.3.0 or later**.
+  Drag onto another window's sidebar to transfer the selection within the same
+  profile, preserving live pages and saved split layouts. When Tree Tabs is
+  installed, update it to **0.3.1 or later**.
 - **Keyword Tab Search:** type an existing search keyword, press **Tab**, type
   your query, and press **Enter**. The same plain Tab gesture works on both
   platforms. Unrecognized text and normal Tab navigation are preserved.

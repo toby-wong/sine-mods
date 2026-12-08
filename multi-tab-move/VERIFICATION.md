@@ -1,5 +1,53 @@
 # Multi Tab Move validation
 
+## Version 0.3.0 — moving selections between windows
+
+Validated on December 8, 2026 with macOS Zen 1.25.1b, Tree Tabs 0.3.1 and
+Advanced Tab Groups 3.10.0 in a disposable profile.
+
+| Suite | Result |
+| --- | --- |
+| Cross-window native adoption and dragging | 98 checks passed |
+| Existing selection, dragging, Space and close-menu actions | 148 checks passed |
+| Tree core / branch moves / Glance promotion / keyboard | 26 / 17 / 21 / 41 checks passed |
+| Split closure | 114 checks passed |
+| Transferred folder/tree/split restart | 4 preparation and 7 restoration checks passed |
+| Shared installer | 11 tests passed |
+
+Transfers retain loaded document and browsing-context identities, unsaved
+drafts, container IDs, custom session values, tree identities, collapse, pane
+order and split divider layouts. Sleeping tabs remain unloaded without page
+requests. Selected folder/group headers carry their contents; child branches
+detach only from a parent left behind. A transferred three-pane split renders
+all three panes, including after a real restart.
+
+Native shared-window counterparts stay open and are reused without duplicates.
+Additional destination tree children are rejected before moving. Injected
+adoption and placement failures return the live pages and restore source
+containers, tree metadata, selection, focus and pane order. Escape and unloading
+clear indicators across windows. A forged non-browser drag source is ignored
+without calling its supplied controller.
+
+The reload test retained a selected folder, tab/group objects, documents,
+tree/split state, preferences and other controllers. Profile activation uses
+the same nonce-scoped Library helper with private backups and comparisons.
+Both running Work and Personal profiles were updated without restarting.
+Their live objects, documents, tab order, saved tree relationships, split
+layouts, preferences and other controllers matched before and after activation.
+Installed files matched source, unrelated registry entries were retained and
+the temporary helpers were removed.
+
+Drag checks use native dragstart and Gecko test drag sessions with trusted event
+dispatch; clicks, keys and native dialogs use WebDriver. Headless WebDriver
+alone starts a drag but does not complete its native drop on this Zen build.
+The Glance regression fixture accepts both the old and current native Expand
+command names. Physical mouse dragging and Windows desktop input remain untested.
+
+The existing split-extension suite stops at the fourth-pane keyword-search case
+after 23 successful checks. The same failure occurs with pre-change Tree Tabs
+0.3.0 and Multi Tab Move 0.2.0 on this build; it is not counted as a passing suite.
+The split/search mod is unchanged by this release.
+
 ## Version 0.2.0 — split-session tree branches
 
 Validated with Tree Tabs 0.3.0 on disposable macOS Zen 1.24.1b and Advanced

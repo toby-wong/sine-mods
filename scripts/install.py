@@ -25,7 +25,9 @@ MOD_FILES = {
         "tree-tabs.uc.js", "tree-tabs.css",
         "TreeTabsShortcutChild.sys.mjs", "TreeTabsShortcutParent.sys.mjs",
     ),
-    "multi-tab-move": COMMON + ("multi-tab-move.uc.js", "multi-tab-move.css"),
+    "multi-tab-move": COMMON + (
+        "multi-tab-move.uc.js", "multi-tab-move.css", "MultiTabTransfer.sys.mjs",
+    ),
     "alt-click-split-view": COMMON + (
         "alt-click-split-view.uc.js", "settings.uc.js",
         "AltClickSplitViewChild.sys.mjs", "LICENSE",

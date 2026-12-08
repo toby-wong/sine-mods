@@ -102,7 +102,9 @@ def run(args):
 
     def expand():
         # Execute the visible native Expand control's command.
-        m.js('document.querySelector("toolbarbutton[command=cmd_zenGlanceExpand]").doCommand();')
+        m.js("""document.querySelector(
+          'toolbarbutton[command="cmd_zenGlanceExpand"], toolbarbutton[command="cmd_zenExpand"]'
+        ).doCommand();""")
         wait("!gpPreview.hasAttribute('zen-glance-tab') && !gZenGlanceManager._animating"
              " && !gZenGlanceManager.animatingFullOpen")
         time.sleep(.15)

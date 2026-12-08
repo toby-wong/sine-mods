@@ -1,8 +1,15 @@
 # Prototype history
 
-The active version is **0.3.0**. A whole native split session can be a parent or
+The active version is **0.3.1**. A whole native split session can be a parent or
 child in the tree, including inside folders. Its actual panes and layout remain
 owned by Zen.
+
+Version 0.3.1 adds a synchronous transfer transaction for Multi Tab Move 0.3.0.
+It suppresses intermediate close/move reconciliation while Zen adopts tabs,
+then restores parent links, node identities and collapse on the destination's
+native objects. The stored tree schema is unchanged. Cross-window, shared-window,
+rollback and real restart checks are recorded in
+[Multi Tab Move validation](../multi-tab-move/VERIFICATION.md).
 
 The repository was created after the first two prototypes were deployed.
 Their commits were reconstructed from the saved source snapshots, followed
@@ -21,6 +28,7 @@ recorded, not the original deployment times.
 | `tree-tabs-prototype/prototype/v0.1.5` | Independent trees inside native folders, preserving branches across folder, pin and Space moves. |
 | `tree-tabs-prototype/prototype/v0.1.6` | Tree controls inside ordinary tab groups, including Advanced Tab Groups; preserve group type, pin state and native split ownership. |
 | `tree-tabs-prototype/prototype/v0.3.0` | Whole split sessions as tree nodes inside folders/groups, with branch moves, lifecycle transfer and split-folder restoration. |
+| `tree-tabs-prototype/prototype/v0.3.1` | Transfer tree identities, parents and collapse with Multi Tab Move's native window adoption. |
 
 The v0.2.0 automated tests and installation checks passed, but did not catch
 the subsequent user-visible problem. Its root cause has not been established.

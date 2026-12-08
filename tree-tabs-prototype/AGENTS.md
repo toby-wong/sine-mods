@@ -2,7 +2,7 @@
 
 ## Current status
 
-- Source baseline: **0.3.0**. Tabs and whole native split sessions support
+- Source baseline: **0.3.1**. Tabs and whole native split sessions support
   opener-based nesting, collapse/expand, menu/keyboard nesting and saved tree state.
   The user explicitly requested split sessions inside folders as parent/child
   nodes. This supersedes the earlier split exclusion, not its regression warnings.
@@ -23,6 +23,11 @@
   native move while keeping internal parent links and collapse state. Only
   roots whose parent is outside the moving set detach. Pane inputs normalize to
   their existing split wrapper; descendants can include other split sessions.
+- Multi Tab Move 0.3.0 uses `captureTransfer`, `withTransfer` and `restoreTransfer`
+  to adopt branches between same-profile windows. The guard suppresses intermediate
+  reconciliation and TabClose promotion; destination imports retain internal IDs
+  and collapse, remap collisions and detach external roots. Rollback can retain
+  the source root's original parent. The stored v1 schema is unchanged.
 - Essentials, live folders, Glance, private
   windows and Little Zen windows remain outside the tree. New ordinary opener
   tabs and promoted Glances enter their source's folder before attaching; an
@@ -96,6 +101,11 @@
   nodes' folder, pin and Space baselines, then reconcile once. The callback must be synchronous;
   a throwing callback must restore native placement before propagating its
   error, so failed transactions preserve saved tree relationships.
+- Cross-window adoption creates new chrome tab/group objects through native APIs.
+  `withTransfer` must cover adoption, destination placement and metadata import
+  synchronously in both windows. Do not auto-nest native adopted tabs from their
+  old opener or clear saved parents during their source TabClose events.
+  Normal TabClose, split lifecycle and move handling remain unchanged.
 - Native opener information drives automatic nesting. New-tab commands,
   bookmarks, and external links are roots unless a real page opener exists.
 - The `fullyOpenGlance` wrapper must skip `{forSplit:true}`, preserve native
@@ -192,8 +202,8 @@ legitimately changes placement metadata while preserving the split layout.
   preserve its explicit warning and never treat old tests alone as proof.
 - Add deliberate drag-to-reparent only after defining drop targets and testing
   nested and multi-selected branches across Spaces.
-- Define cross-window tree transfer semantics and validate Windows behavior.
-  Neither cross-window synchronization nor drag-to-reparent exists today.
+- Validate physical Windows cross-window input and extend native synced-window
+  transfer coverage. Drag-to-reparent remains a separate unimplemented gesture.
 
 Treat these as separate proposals. Keep this file and the prototype history
 current when behavior or evidence changes.

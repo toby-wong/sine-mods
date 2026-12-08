@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tree-tabs-prototype/tests"))
 from runtime import Marionette
+from native_drag import NativeDrag
 
 
 COUNTS = Counter()
@@ -126,27 +127,19 @@ def run(args):
         settle()
 
     def drag_rows(start_expression, end_expression, cancel=False):
-        start = m.js("return " + start_expression + ";")
-        end = m.js("return " + end_expression + ";")
-        m.command("WebDriver:PerformActions", {"actions": [{
-            "type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
-            "actions": [
-                {"type": "pointerMove", "origin": start, "x": 0, "y": 0},
-                {"type": "pointerDown", "button": 0},
-                {"type": "pointerMove", "origin": start, "x": 12, "y": 8, "duration": 200},
-                {"type": "pointerMove", "origin": end, "x": 0, "y": 8, "duration": 400},
-            ],
-        }]})
-        if cancel:
-            m.command("WebDriver:PerformActions", {"actions": [{
-                "type": "key", "id": "keys",
-                "actions": [{"type": "keyDown", "value": "\ue00c"}, {"type": "keyUp", "value": "\ue00c"}],
-            }]})
-        m.command("WebDriver:PerformActions", {"actions": [{
-            "type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
-            "actions": [{"type": "pointerUp", "button": 0}],
-        }]})
-        m.command("WebDriver:ReleaseActions")
+        # WebDriver alone starts dragstart but does not deliver a native drop
+        # in headless Zen. Exercise Gecko's actual drag handler/data transfer.
+        with NativeDrag(m, start_expression) as drag:
+            over = drag.dispatch("dragover", end_expression, 8)
+            assert over["trusted"] and over["accepted"], over
+            if cancel:
+                m.js("""
+                  const event=new KeyboardEvent("keydown",{key:"Escape",bubbles:true});
+                  window.windowUtils.dispatchDOMEventViaPresShellForTesting(document.documentElement,event);
+                """)
+            dropped = drag.dispatch("drop", end_expression, 8)
+            if not cancel:
+                assert dropped["trusted"] and dropped["accepted"], dropped
         settle()
 
     def fixture(four_panes=False):
@@ -249,26 +242,10 @@ def run(args):
         preserved("selection", before)
 
         if args.pointer_drag:
-            start = m.js("return mt.root.querySelector('.tab-label');")
-            end = m.js("return mt.after.querySelector('.tab-label');")
-            try:
-                m.command("WebDriver:PerformActions", {"actions": [{
-                    "type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
-                    "actions": [
-                        {"type": "pointerMove", "origin": start, "x": 0, "y": 0},
-                        {"type": "pointerDown", "button": 0},
-                        {"type": "pointerMove", "origin": start, "x": 12, "y": 8, "duration": 250},
-                        {"type": "pause", "duration": 150},
-                        {"type": "pointerMove", "origin": end, "x": 0, "y": 10, "duration": 800},
-                        {"type": "pause", "duration": 150},
-                        {"type": "pointerUp", "button": 0},
-                    ],
-                }]})
-            finally:
-                m.command("WebDriver:ReleaseActions")
+            drag_rows("mt.root.querySelector('.tab-label')", "mt.after.querySelector('.tab-label')")
             state = preserved("pointer_drag", before)
             check("pointer_drag_moved_tree_and_split", state["order"] == [0, 5, 9, 1, 2, 3, 4, 6, 7, 8], state)
-            report["pointerDrag"] = "WebDriver pointer"
+            report["pointerDrag"] = "Gecko native test drag; WebDriver clicks and keys"
         else:
             m.js("MultiTabMove.move({workspace:gZenWorkspaces.activeWorkspace,anchor:mt.after,before:false});")
             state = preserved("move_down", before)
@@ -470,6 +447,7 @@ def run(args):
         for action in ["cancel", "accept"]:
             before = fixture()
             m.js("gBrowser.selectedTab=mt.b;")
+            settle()
             m.command("WebDriver:SwitchToWindow", {"handle": main})
             m.command("Marionette:SetContext", {"value": "content"})
             pointer("document.getElementById('arm')")
@@ -587,5 +565,6 @@ if __name__ == "__main__":
     parser.add_argument("--profile", type=Path, required=True)
     parser.add_argument("--port", type=int, default=2832)
     parser.add_argument("--report", type=Path, required=True)
-    parser.add_argument("--pointer-drag", action="store_true")
+    parser.add_argument("--pointer-drag", "--native-drag", action="store_true",
+                        help="Exercise Gecko native test drag sessions with trusted input.")
     run(parser.parse_args())

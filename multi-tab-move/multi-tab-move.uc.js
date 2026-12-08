@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name           Multi Tab Move
-// @version        0.2.0
+// @version        0.3.0
 // @description    Shift-click individual tabs and move trees and split sessions together.
 // @include        chrome://browser/content/browser.xhtml
 // ==/UserScript==
@@ -10,6 +10,10 @@
   window.MultiTabMove?.destroy();
 
   const PREF = "uc.multi-tab-move.enabled";
+  const DRAG_TYPE = "application/x-sine-multi-tab-move";
+  const DRAG_SOURCE_TYPE = "application/x-sine-multi-tab-source";
+  const { canTransfer, transferSelection } = ChromeUtils.importESModule(
+    "chrome://sine/content/multi-tab-move/MultiTabTransfer.sys.mjs?v=0.3.0");
   const explicit = new Set();
   const marked = new Set();
   const cleanups = [];
@@ -135,6 +139,7 @@
   }
 
   function clear() {
+    finishDrag();
     explicit.clear();
     pressed = null;
     render();
@@ -317,6 +322,9 @@
   }
 
   function finishDrag() {
+    for (const target of drag?.targets || []) {
+      try { target.MultiTabMove?.hideDropIndicator(); } catch {}
+    }
     drag = null;
     pressed = null;
     indicator?.setAttribute("hidden", "true");
@@ -328,10 +336,69 @@
     if (!active() || !event.isTrusted) return;
     const item = eventUnit(event);
     if (!item || !explicit.size || !selected(item)) return;
-    // Keep native drag packing, split-on-hover and cross-window adoption
-    // out of this gesture. Actual movement happens only on our mouseup.
-    stop(event);
+    // A private native drag flavor crosses windows without letting the native
+    // tab-strip handler pack/reorder a tree or tear panes out of a split.
+    event.stopImmediatePropagation();
     startDrag();
+    if (!drag) { event.preventDefault(); return; }
+    drag.native = true;
+    drag.token = Services.uuid.generateUUID().toString();
+    event.dataTransfer.clearData();
+    event.dataTransfer.setData(DRAG_TYPE, drag.token);
+    event.dataTransfer.mozSetDataAt(DRAG_SOURCE_TYPE, drag.source, 0);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setDragImage(drag.source, 0, 0);
+    ghost.setAttribute("hidden", "true");
+  }
+
+  function dragSource(event) {
+    if (!event.isTrusted || !event.dataTransfer?.types.includes(DRAG_TYPE)) return null;
+    // The token alone is insufficient: only the exact chrome source node and
+    // its still-live selection may authorize a transfer. Profile processes do
+    // not share these windows or objects.
+    try {
+      const node = event.dataTransfer.mozGetDataAt(DRAG_SOURCE_TYPE, 0);
+      const source = node?.ownerDocument?.defaultView;
+      if (!source || ![...Services.wm.getEnumerator("navigator:browser")].some(win =>
+        win.document === node.ownerDocument)) return null;
+      const token = event.dataTransfer.getData(DRAG_TYPE);
+      return source?.MultiTabMove?.ownsDrag(token, node) ? source : null;
+    } catch { return null; }
+  }
+
+  function onDragOver(event) {
+    const source = dragSource(event);
+    if (!source) return;
+    event.stopImmediatePropagation();
+    const target = atPointer(event);
+    const selection = source.MultiTabMove.dragSelection();
+    const allowed = active() && selection && validDrop(selection, target) &&
+      (source.document === document || canTransfer(source, window));
+    event.dataTransfer.dropEffect = allowed ? "move" : "none";
+    if (allowed) {
+      event.preventDefault();
+      showIndicator(target);
+      source.MultiTabMove.trackDropWindow(window);
+    } else indicator?.setAttribute("hidden", "true");
+  }
+
+  function onDrop(event) {
+    const source = dragSource(event);
+    if (!source) return;
+    stop(event);
+    const target = atPointer(event);
+    try {
+      if (source.document === document) {
+        if (target?.icon) moveToSpace(target.workspace).catch(report);
+        else move(target);
+      } else {
+        source.MultiTabMove.moveToWindow(window, target);
+      }
+    } catch (error) { report(error); }
+    finally {
+      source.MultiTabMove?.cancelDrag();
+      indicator?.setAttribute("hidden", "true");
+    }
   }
 
   function showIndicator(target) {
@@ -354,7 +421,11 @@
     if (drag || !pressed || !selected(pressed.item)) return;
     const selection = plan();
     if (!selection.units.length) return;
-    drag = { source: pressed.item };
+    drag = {
+      source: pressed.item,
+      selection: { ...selection, space: spaceOf(selection.units[0]) },
+      targets: new Set(),
+    };
     ghost.textContent = `${selection.tabs.filter(tab => !tab.matches(excluded)).length} tabs`;
     ghost.removeAttribute("hidden");
     document.documentElement.setAttribute("uc-multi-tab-dragging", "true");
@@ -369,6 +440,7 @@
 
   function onMouseMove(event) {
     if (!active() || !event.isTrusted || !pressed) return;
+    if (drag?.native) return;
     if (!(event.buttons & 1)) { finishDrag(); return; }
     if (!drag && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < 6) return;
     startDrag();
@@ -381,8 +453,7 @@
     else indicator.setAttribute("hidden", "true");
   }
 
-  function move(target) {
-    const selection = plan();
+  function move(target, selection = plan()) {
     if (!active() || !validDrop(selection, target)) return false;
     const { units, tabs } = selection;
     const tree = window.TreeTabs;
@@ -456,6 +527,22 @@
     }
     render();
     return result;
+  }
+
+  function replaceSelection(items) {
+    explicit.clear();
+    for (const item of items) if (eligible(item)) explicit.add(item);
+    render();
+  }
+
+  function moveToWindow(targetWindow, target) {
+    if (!active() || pendingAction || !target) return false;
+    requireTreeReady();
+    const selection = plan();
+    selection.space = spaceOf(selection.units[0]);
+    pendingAction = true;
+    try { return transferSelection(window, targetWindow, selection, target); }
+    finally { pendingAction = false; }
   }
 
   async function moveToSpace(workspace) {
@@ -553,7 +640,8 @@
   }
 
   function onMouseUp(event) {
-    if (!drag || !event.isTrusted || event.button !== 0) return;
+    if (!drag || !event.isTrusted || event.button !== 0 ||
+        (drag.native && window.windowUtils.dragSession)) return;
     stop(event);
     const target = atPointer(event);
     suppressClick = { time: event.timeStamp, x: event.clientX, y: event.clientY };
@@ -617,7 +705,7 @@
     }
     const link = document.createElementNS("http://www.w3.org/1999/xhtml", "link");
     link.rel = "stylesheet";
-    link.href = "chrome://sine/content/multi-tab-move/multi-tab-move.css?v=0.2.0";
+    link.href = "chrome://sine/content/multi-tab-move/multi-tab-move.css?v=0.3.0";
     document.documentElement.append(link);
     cleanups.push(() => link.remove());
     for (const id of ["uc-multi-tab-indicator", "uc-multi-tab-ghost"]) {
@@ -637,12 +725,21 @@
     for (const [type, callback] of Object.entries({
       mousedown: onMouseDown, click: onClick, dragstart: onDragStart,
       mousemove: onMouseMove, mouseup: onMouseUp, contextmenu: onContextMenu,
+      dragover: onDragOver, drop: onDrop,
+      dragend: event => {
+        if (drag?.native && event.isTrusted) {
+          event.stopImmediatePropagation();
+          if (event.dataTransfer?.mozUserCancelled) clear();
+          else finishDrag();
+        }
+      },
+      dragleave: () => indicator?.setAttribute("hidden", "true"),
     })) listen(window, type, callback, true);
     listen(window, "mouseout", event => {
-      if (drag && !event.relatedTarget) finishDrag();
+      if (drag && !drag.native && !event.relatedTarget) finishDrag();
     }, true);
     listen(window, "blur", event => {
-      if (event.target?.document === document) finishDrag();
+      if (!drag?.native && event.target?.document === document) finishDrag();
     });
     listen(window, "keydown", event => {
       if (event.isTrusted && event.key === "Escape" && (explicit.size || drag) &&
@@ -675,8 +772,19 @@
   }
 
   const api = window.MultiTabMove = {
-    version: "0.2.0", status: "starting",
-    toggle, clear, move, moveToSpace, closeSelection, createSpaceFromSelection, destroy,
+    version: "0.3.0", status: "starting",
+    supportsWindowTransfers: true,
+    toggle, clear, move, moveToSpace, moveToWindow, closeSelection, createSpaceFromSelection, destroy,
+    isCurrentSelection: sameSelection,
+    replaceSelection,
+    cancelDrag: finishDrag,
+    trackDropWindow: target => drag?.targets.add(target),
+    hideDropIndicator: () => indicator?.setAttribute("hidden", "true"),
+    ownsDrag: (token, node) => !!drag?.native && token === drag.token &&
+      (node === drag.source || drag.source.contains(node)) && sameSelection(drag.selection),
+    dragSelection: () => drag && sameSelection(drag.selection) ? drag.selection : null,
+    canReceive: (selection, target) => active() && !pendingAction && validDrop(selection, target),
+    placeTransferred: (units, tabs, target) => move(target, { units, tabs, chosen: units }),
     snapshot: () => {
       const selection = plan();
       return {

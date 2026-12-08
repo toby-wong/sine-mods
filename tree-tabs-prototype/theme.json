@@ -2,10 +2,10 @@
   "id": "tree-tabs-prototype",
   "name": "Tree Tabs Prototype",
   "description": "Collapsible trees of tabs and whole split sessions in Zen's sidebar, folders and tab groups.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "Local",
   "createdAt": "2026-10-29",
-  "updatedAt": "2026-11-17",
+  "updatedAt": "2026-12-08",
   "homepage": "https://github.com/toby-wong/sine-mods/tree/main/tree-tabs-prototype",
   "fork": [
     "zen"
